@@ -1,8 +1,11 @@
 package com.thsantz.win10emulator
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,9 +67,41 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Win10EmulatorHome() {
-    var memoryGb by remember { mutableFloatStateOf(3f) }
-    var cpuCores by remember { mutableFloatStateOf(2f) }
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("vm_configuration", 0)
+    }
+
+    var memoryGb by remember {
+        mutableFloatStateOf(preferences.getFloat("memory_gb", 3f))
+    }
+    var cpuCores by remember {
+        mutableFloatStateOf(preferences.getFloat("cpu_cores", 2f))
+    }
     var saved by remember { mutableStateOf(false) }
+    var isoName by remember {
+        mutableStateOf(preferences.getString("iso_name", null))
+    }
+
+    val isoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Some document providers do not grant persistable permissions.
+            }
+            isoName = uri.lastPathSegment?.substringAfterLast(':') ?: "ISO selecionada"
+            preferences.edit()
+                .putString("iso_uri", uri.toString())
+                .putString("iso_name", isoName)
+                .apply()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -174,11 +210,47 @@ private fun Win10EmulatorHome() {
                         lineHeight = 17.sp
                     )
                     Button(
-                        onClick = { saved = true },
+                        onClick = {
+                            preferences.edit()
+                                .putFloat("memory_gb", memoryGb)
+                                .putFloat("cpu_cores", cpuCores)
+                                .apply()
+                            saved = true
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (saved) "Configuração selecionada" else "Salvar configuração")
+                        Text(if (saved) "Configuração salva" else "Salvar configuração")
                     }
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = PanelRaised),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("Imagem do Windows", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        isoName ?: "Nenhum arquivo ISO selecionado",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
+                    Button(
+                        onClick = { isoPicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Selecionar ISO do Windows")
+                    }
+                    Text(
+                        "A seleção usa o seletor seguro de arquivos do Android. A ISO não é incluída no aplicativo.",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
                 }
             }
 
